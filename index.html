@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Секретное сообщение</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: black;
+            color: white;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        #intro {
+            width: 100%;
+            max-width: 430px;
+            padding: 20px;
+            font: 500 clamp(10px, 3.2vw, 14px)/1.9 "Fira Code", Menlo, Consolas, monospace;
+            transition: opacity 0.6s;
+        }
+
+        #intro p {
+            margin: 0;
+            min-height: 1.9em;
+            white-space: nowrap;
+        }
+
+        #system {
+            color: #e0364f;
+            text-shadow: 0 0 8px #e0364f;
+        }
+
+        #ready {
+            color: #4ade80;
+            text-shadow: 0 0 8px #4ade80;
+        }
+
+        #secret {
+            visibility: hidden;
+            opacity: 0;
+            transition: opacity 0.6s;
+        }
+
+        #secret.show {
+            visibility: visible;
+            opacity: 1;
+        }
+
+        #secret .text {
+            margin-top: 20px;
+            font-style: italic;
+        }
+
+        button {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin: 14px 0;
+            padding: 12px 24px;
+            background: #a00028;
+            border: 1px solid #e0364f;
+            color: white;
+            font: bold 0.9em Menlo, Consolas, monospace;
+            letter-spacing: 1px;
+            box-shadow: 0 0 14px rgba(224, 54, 79, 0.5);
+            cursor: pointer;
+        }
+
+        #secret .hint {
+            color: #aaa;
+            font-size: 0.8em;
+        }
+
+        #heart {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+        }
+
+        #heart span {
+            position: absolute;
+            color: #e0443e;
+            font-family: Arial, sans-serif;
+            font-weight: bold;
+            line-height: 1;
+            white-space: nowrap;
+            opacity: 0;
+            transform: translate(-50%, -50%);
+        }
+
+        #heart .on {
+            opacity: 1;
+            animation: appear 1.3s;
+        }
+
+        #heart .flash {
+            opacity: 1;
+            animation: flash 1.2s;
+        }
+
+        @keyframes appear {
+            0% {
+                opacity: 0;
+                color: white;
+            }
+            30%, 60% {
+                opacity: 1;
+                color: white;
+            }
+            100% {
+                opacity: 1;
+                color: #e0443e;
+            }
+        }
+
+        @keyframes flash {
+            30%, 50% {
+                color: white;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="intro">
+        <p id="system"></p>
+        <p>[status] <span id="ready"></span></p>
+        <div id="secret">
+            <p class="text">&gt; Секретное сообщение для тебя, открой его</p>
+            <button>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                    <rect x="3" y="11" width="18" height="11" rx="2"></rect>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>
+                СЕКРЕТНОЕ СООБЩЕНИЕ
+            </button>
+            <p class="hint">(или просто нажми в любом месте)</p>
+        </div>
+    </div>
+    <div id="heart"></div>
+
+    <script>
+        const phrases = [
+            'Я тебя люблю', 'I love you', 'Te amo', 'Ti amo', 'Je t\'aime',
+            'Ich liebe dich', 'Eu te amo', 'Seni seviyorum', 'Kocham cię',
+            'Я тебе кохаю', 'Jag älskar dig', 'Ik hou van jou', 'Anh yêu em',
+            'Aku cinta kamu', 'Σ\' αγαπώ', '사랑해', '我爱你', '愛してる',
+            'ฉันรักเธอ', 'मैं तुमसे प्यार करता हूँ'
+        ];
+        const systemText = '[system] Initializing heart.PROTOCOL_v2.0...';
+        const wordDelay = 80;
+
+        const intro = document.getElementById('intro');
+        const secret = document.getElementById('secret');
+        const heart = document.getElementById('heart');
+        const wait = ms => new Promise(done => setTimeout(done, ms));
+        const random = list => list[Math.floor(Math.random() * list.length)];
+
+        const outline = [];
+        for (let i = 0; i < 400; i++) {
+            const t = i / 400 * Math.PI * 2;
+            outline.push({
+                x: 11.6 * 16 * Math.sin(t) ** 3,
+                y: -10.8 * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) - 27
+            });
+        }
+
+        function getRanges(y) {
+            const xs = [];
+            outline.forEach((a, i) => {
+                const b = outline[(i + 1) % outline.length];
+                if ((a.y <= y) !== (b.y <= y)) {
+                    xs.push(a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x));
+                }
+            });
+            xs.sort((a, b) => a - b);
+            const ranges = [];
+            for (let i = 0; i + 1 < xs.length; i += 2) {
+                ranges.push([xs[i], xs[i + 1]]);
+            }
+            return ranges;
+        }
+
+        function makeWords() {
+            const ctx = document.createElement('canvas').getContext('2d');
+            const words = [];
+            for (let y = -150; y <= 150; y += 14) {
+                for (const [left, right] of getRanges(y)) {
+                    const row = [];
+                    let free = right - left;
+                    for (let tries = 0; tries < 40; tries++) {
+                        const text = random(phrases);
+                        const size = random([6.5, 7.5, 8.5, 9]);
+                        ctx.font = `bold ${size}px Arial, sans-serif`;
+                        const width = ctx.measureText(text).width;
+                        const repeat = row.length && row[row.length - 1].text === text;
+                        if (width + 6 <= free && !repeat) {
+                            row.push({ text, size, width, y });
+                            free -= width + 6;
+                        }
+                    }
+                    if (!row.length) {
+                        row.push({ text: '사랑해', size: 6.5, width: 20, y });
+                        free = right - left - 26;
+                    }
+                    const gap = 6 + free / row.length;
+                    let x = left + gap / 2;
+                    for (const word of row) {
+                        word.x = x + word.width / 2;
+                        x += word.width + gap;
+                        words.push(word);
+                    }
+                }
+            }
+            return words;
+        }
+
+        function sortWords(words) {
+            for (const word of words) {
+                let best = Infinity;
+                outline.forEach((p, i) => {
+                    const edgeX = Math.max(Math.abs(p.x - word.x) - word.width / 2, 0);
+                    const d = Math.hypot(edgeX, p.y - word.y);
+                    if (d < best) {
+                        best = d;
+                        word.place = i;
+                    }
+                });
+                word.layer = Math.floor(best / 18);
+            }
+            return words.sort((a, b) => a.layer - b.layer || a.place - b.place);
+        }
+
+        function resize() {
+            const scale = Math.min(innerWidth / 390, innerHeight / 360, 2.2);
+            heart.style.transform = `scale(${scale})`;
+        }
+
+        async function showHeart() {
+            const spans = sortWords(makeWords()).map(word => {
+                const span = document.createElement('span');
+                span.textContent = word.text;
+                span.style.left = word.x + 'px';
+                span.style.top = word.y + 'px';
+                span.style.fontSize = word.size + 'px';
+                heart.append(span);
+                return span;
+            });
+            for (const span of spans) {
+                span.className = 'on';
+                await wait(wordDelay);
+            }
+            await wait(1300);
+            while (true) {
+                const span = random(spans);
+                span.className = '';
+                span.offsetWidth;
+                span.className = 'flash';
+                await wait(250);
+            }
+        }
+
+        async function start() {
+            await wait(600);
+            for (const letter of systemText) {
+                document.getElementById('system').textContent += letter;
+                await wait(50);
+            }
+            await wait(300);
+            document.getElementById('ready').textContent = 'READY';
+            await wait(500);
+            secret.className = 'show';
+            document.addEventListener('click', async () => {
+                intro.style.opacity = 0;
+                await wait(700);
+                intro.remove();
+                showHeart();
+            }, { once: true });
+        }
+
+        addEventListener('resize', resize);
+        resize();
+        start();
+    </script>
+</body>
+</html>
