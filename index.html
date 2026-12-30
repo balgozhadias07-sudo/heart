@@ -166,6 +166,79 @@
         const wait = ms => new Promise(done => setTimeout(done, ms));
         const random = list => list[Math.floor(Math.random() * list.length)];
 
+        const chords = [
+            [110, 220, 261.63, 329.63, 440],
+            [87.31, 174.61, 220, 261.63, 349.23],
+            [130.81, 196, 261.63, 329.63, 392],
+            [98, 196, 246.94, 293.66, 392]
+        ];
+        const bells = [880, 1046.5, 1174.66, 1318.51, 1567.98];
+        let audio;
+        let output;
+        let song;
+
+        function note(freq, delay, length, volume, type = 'sine') {
+            if (!audio) return;
+            const time = audio.currentTime + delay;
+            const sound = audio.createOscillator();
+            const gain = audio.createGain();
+            sound.type = type;
+            sound.frequency.value = freq;
+            gain.gain.setValueAtTime(0, time);
+            gain.gain.linearRampToValueAtTime(volume, time + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, time + length);
+            sound.connect(gain).connect(output);
+            sound.start(time);
+            sound.stop(time + length);
+        }
+
+        function startSound() {
+            try {
+                audio = new (window.AudioContext || window.webkitAudioContext)();
+                audio.resume();
+                song = fetch('music.mp3')
+                    .then(file => file.ok ? file.arrayBuffer() : Promise.reject())
+                    .then(data => audio.decodeAudioData(data))
+                    .catch(() => null);
+                output = audio.createGain();
+                output.gain.value = 0.8;
+                output.connect(audio.destination);
+                const echo = audio.createDelay();
+                const echoGain = audio.createGain();
+                echo.delayTime.value = 0.4;
+                echoGain.gain.value = 0.3;
+                output.connect(echo);
+                echo.connect(echoGain);
+                echoGain.connect(echo);
+                echoGain.connect(audio.destination);
+                document.addEventListener('visibilitychange', () => {
+                    document.hidden ? audio.suspend() : audio.resume();
+                });
+            } catch {
+                audio = null;
+            }
+        }
+
+        async function playMusic() {
+            const buffer = await song;
+            if (buffer) {
+                const player = audio.createBufferSource();
+                player.buffer = buffer;
+                player.loop = true;
+                player.connect(audio.destination);
+                player.start();
+                return;
+            }
+            for (let i = 0; audio; i++) {
+                const chord = chords[i % chords.length];
+                note(chord[0], 0, 2.4, 0.35);
+                [1, 2, 3, 4, 3, 2, 3, 2].forEach((n, step) => {
+                    note(chord[n] * 2, step * 0.275, 1.2, 0.2, 'triangle');
+                });
+                await wait(2200);
+            }
+        }
+
         const outline = [];
         for (let i = 0; i < 400; i++) {
             const t = i / 400 * Math.PI * 2;
@@ -256,10 +329,13 @@
                 heart.append(span);
                 return span;
             });
-            for (const span of spans) {
-                span.className = 'on';
+            playMusic();
+            for (let i = 0; i < spans.length; i++) {
+                spans[i].className = 'on';
+                if (i % 3 === 0) note(random(bells), 0, 0.7, 0.04);
                 await wait(wordDelay);
             }
+            bells.forEach((bell, i) => note(bell, i * 0.12, 1.5, 0.07));
             await wait(1300);
             while (true) {
                 const span = random(spans);
@@ -281,6 +357,7 @@
             await wait(500);
             secret.className = 'show';
             document.addEventListener('click', async () => {
+                startSound();
                 intro.style.opacity = 0;
                 await wait(700);
                 intro.remove();
